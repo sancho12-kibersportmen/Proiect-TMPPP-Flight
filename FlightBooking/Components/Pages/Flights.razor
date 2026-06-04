@@ -1,0 +1,274 @@
+@page "/flights"
+@rendermode InteractiveServer
+@inject IFlightRepository FlightRepo
+
+<div class="p-4">
+    <div class="d-flex justify-content-between align-items-center mb-1">
+        <h4 class="fw-bold mb-0">Zboruri</h4>
+        <button class="btn btn-primary" @onclick="ToggleForm">
+            <i class="bi bi-plus-lg me-1"></i>Adauga zbor nou
+        </button>
+    </div>
+    <p class="text-muted mb-4">Adauga zboruri noi. Acestea se salveaza permanent si pot fi rezervate.</p>
+
+    @if (!string.IsNullOrEmpty(successMsg))
+    {
+        <div class="alert alert-success border-0 shadow-sm alert-dismissible">
+            <i class="bi bi-check-circle me-2"></i>@successMsg
+            <button class="btn-close" @onclick="@(() => successMsg = string.Empty)"></button>
+        </div>
+    }
+    @if (!string.IsNullOrEmpty(errorMsg))
+    {
+        <div class="alert alert-danger border-0 shadow-sm alert-dismissible">
+            <i class="bi bi-exclamation-circle me-2"></i>@errorMsg
+            <button class="btn-close" @onclick="@(() => errorMsg = string.Empty)"></button>
+        </div>
+    }
+
+    @if (showForm)
+    {
+        <div class="card shadow border-0 mb-4">
+            <div class="card-header bg-white fw-semibold pt-3 pb-2 border-bottom d-flex justify-content-between">
+                <span><i class="bi bi-airplane me-2 text-primary"></i>@(cloneSource != null ? $"Zbor similar - copie dupa {cloneSource}" : "Zbor nou")</span>
+                @if (cloneSource != null) { <span class="badge bg-info text-dark"><i class="bi bi-copy me-1"></i>Prototype</span> }
+            </div>
+            <div class="card-body">
+                <div class="row g-3">
+                    <div class="col-md-2">
+                        <label class="form-label fw-semibold small">Numar zbor *</label>
+                        <input @bind="fNum" class="form-control" placeholder="MV201" />
+                    </div>
+                    <div class="col-md-3">
+                        <label class="form-label fw-semibold small">Origine *</label>
+                        <select @bind="fOrigin" class="form-select">
+                            <option value="">selecteaza</option>
+                            @foreach (var a in Airports) { <option value="@a.Code">@a.Code - @a.City (@a.Country)</option> }
+                        </select>
+                    </div>
+                    <div class="col-md-3">
+                        <label class="form-label fw-semibold small">Destinatie *</label>
+                        <select @bind="fDest" class="form-select">
+                            <option value="">selecteaza</option>
+                            @foreach (var a in Airports) { <option value="@a.Code">@a.Code - @a.City (@a.Country)</option> }
+                        </select>
+                    </div>
+                    <div class="col-md-2">
+                        <label class="form-label fw-semibold small">Clasa</label>
+                        <select @bind="fClass" class="form-select">
+                            <option value="Economy">Economy</option>
+                            <option value="Business">Business</option>
+                            <option value="FirstClass">First Class</option>
+                        </select>
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label fw-semibold small">Data si ora plecarii *</label>
+                        <input type="datetime-local" @bind="fDeparture" class="form-control" />
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label fw-semibold small">Data si ora sosirii *</label>
+                        <input type="datetime-local" @bind="fArrival" class="form-control" />
+                        @if (fArrival != default && fArrival <= fDeparture) { <small class="text-danger">Sosirea trebuie dupa plecare.</small> }
+                    </div>
+                    <div class="col-md-2">
+                        <label class="form-label fw-semibold small">Durata</label>
+                        <div class="form-control bg-light text-muted">
+                            @if (fArrival > fDeparture) { var d = fArrival - fDeparture; <span>@((int)d.TotalHours)h @d.Minutes min</span> } else { <span>-</span> }
+                        </div>
+                    </div>
+                    <div class="col-md-3">
+                        <label class="form-label fw-semibold small">Pret / bilet (EUR) *</label>
+                        <div class="input-group">
+                            <span class="input-group-text">€</span>
+                            <input type="number" @bind="fPrice" min="1" step="1" class="form-control" placeholder="89" />
+                        </div>
+                    </div>
+                    <div class="col-md-3">
+                        <label class="form-label fw-semibold small">Nr. locuri *</label>
+                        <div class="input-group">
+                            <span class="input-group-text"><i class="bi bi-people"></i></span>
+                            <input type="number" @bind="fSeats" min="1" max="500" class="form-control" placeholder="150" />
+                        </div>
+                    </div>
+                </div>
+                <div class="mt-4 pt-3 border-top d-flex gap-2">
+                    <button class="btn btn-primary px-4" @onclick="SaveFlight">
+                        <i class="bi bi-floppy me-2"></i>Salveaza zborul
+                    </button>
+                    <button class="btn btn-outline-secondary" @onclick="ResetForm">Anuleaza</button>
+                </div>
+            </div>
+        </div>
+    }
+
+    <div class="card shadow-sm border-0 mb-3">
+        <div class="card-body py-2 d-flex gap-2 align-items-center flex-wrap">
+            <i class="bi bi-funnel text-muted"></i>
+            <input @bind="filterText" @bind:event="oninput" class="form-control form-control-sm" style="width:200px" placeholder="Cauta zbor, ruta, oras..." />
+            <select @bind="filterClass" class="form-select form-select-sm" style="width:140px">
+                <option value="">Toate clasele</option>
+                <option value="Economy">Economy</option>
+                <option value="Business">Business</option>
+                <option value="FirstClass">First Class</option>
+            </select>
+            <div class="ms-auto d-flex gap-1">
+                @foreach (var (lbl, k) in new[] { ("Data","date"),("Pret +","price"),("Pret -","pdesc"),("Ruta","route") })
+                { <button class="btn btn-sm @(sortKey == k ? "btn-primary" : "btn-outline-secondary")" @onclick="@(() => sortKey = k)">@lbl</button> }
+            </div>
+        </div>
+    </div>
+
+    <div class="card shadow-sm border-0">
+        <div class="card-body p-0">
+            <table class="table table-hover align-middle mb-0">
+                <thead class="table-light">
+                    <tr>
+                        <th class="ps-3">Zbor</th><th>Origine - Destinatie</th><th>Plecare - Sosire</th>
+                        <th>Durata</th><th>Clasa</th><th>Pret</th><th>Locuri libere</th><th>Status</th><th class="text-end pe-3">Actiuni</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var fl in Displayed)
+                    {
+                        <tr>
+                            <td class="ps-3 fw-bold">@fl.FlightNumber</td>
+                            <td>
+                                <div class="fw-semibold">@fl.Origin.Code - @fl.Destination.Code</div>
+                                <small class="text-muted">@fl.Origin.City - @fl.Destination.City</small>
+                            </td>
+                            <td>
+                                <div>@fl.DepartureTime.ToString("dd MMM yyyy")</div>
+                                <small class="text-muted">@fl.DepartureTime.ToString("HH:mm") - @fl.ArrivalTime.ToString("HH:mm")</small>
+                            </td>
+                            <td><small>@fl.Duration.ToString(@"hh\:mm")h</small></td>
+                            <td><span class="badge @CB(fl.Class)">@fl.Class</span></td>
+                            <td class="fw-bold text-primary">@fl.BasePrice.ToString("C0")</td>
+                            <td>
+                                <div class="d-flex align-items-center gap-2">
+                                    <div class="progress" style="height:5px;width:55px">
+                                        <div class="progress-bar @OC(fl)" style="width:@OP(fl)%"></div>
+                                    </div>
+                                    <small class="@(fl.AvailableSeats < 5 ? "text-danger fw-bold" : "")">@fl.AvailableSeats / @fl.TotalSeats</small>
+                                </div>
+                            </td>
+                            <td>
+                                @if      (fl.DepartureTime < DateTime.UtcNow) { <span class="badge bg-secondary">Expirat</span> }
+                                else if  (fl.AvailableSeats == 0)              { <span class="badge bg-danger">Complet</span>   }
+                                else                                            { <span class="badge bg-success">Activ</span>    }
+                            </td>
+                            <td class="text-end pe-3">
+                                <button class="btn btn-sm btn-outline-info me-1" title="Copie (Prototype)" @onclick="@(() => CloneFlight(fl))">
+                                    <i class="bi bi-copy"></i>
+                                </button>
+                                <button class="btn btn-sm btn-outline-danger" title="Sterge" @onclick="@(() => confirmId = fl.FlightNumber)">
+                                    <i class="bi bi-trash"></i>
+                                </button>
+                            </td>
+                        </tr>
+                        @if (confirmId == fl.FlightNumber)
+                        {
+                            <tr class="table-danger">
+                                <td colspan="9" class="ps-3 py-2">
+                                    Stergi zborul <strong>@fl.FlightNumber</strong>?
+                                    <button class="btn btn-danger btn-sm ms-3 me-2" @onclick="@(() => DeleteFlight(fl.FlightNumber))">Da, sterge</button>
+                                    <button class="btn btn-outline-secondary btn-sm" @onclick="@(() => confirmId = string.Empty)">Nu</button>
+                                </td>
+                            </tr>
+                        }
+                    }
+                </tbody>
+            </table>
+            @if (!Displayed.Any())
+            {
+                <div class="text-center text-muted py-5">
+                    <i class="bi bi-airplane fs-1 d-block mb-2 opacity-25"></i>
+                    <p class="mb-2">Niciun zbor. Apasa <strong>+ Adauga zbor nou</strong>.</p>
+                </div>
+            }
+        </div>
+        <div class="card-footer bg-white text-muted small border-0">
+            @Displayed.Count() zboruri afisate din @FlightRepo.GetAll().Count() total
+        </div>
+    </div>
+</div>
+
+@code {
+    bool showForm = false;
+    string fNum = ""; string fOrigin = ""; string fDest = ""; string fClass = "Economy";
+    DateTime fDeparture = DateTime.Today.AddDays(1).AddHours(10);
+    DateTime fArrival   = DateTime.Today.AddDays(1).AddHours(12);
+    decimal fPrice = 89; int fSeats = 150; string? cloneSource;
+    string filterText = ""; string filterClass = ""; string sortKey = "date";
+    string confirmId = ""; string successMsg = ""; string errorMsg = "";
+
+    record AE(string Code, string Name, string City, string Country);
+    AE[] Airports = {
+        new("KIV","Chisinau Int'l","Chisinau","Moldova"), new("OTP","Henri Coanda","Bucuresti","Romania"),
+        new("CDG","Charles de Gaulle","Paris","Franta"), new("LHR","Heathrow","Londra","Anglia"),
+        new("FRA","Frankfurt am Main","Frankfurt","Germania"), new("IST","Istanbul Airport","Istanbul","Turcia"),
+        new("BCN","El Prat","Barcelona","Spania"), new("VIE","Schwechat","Viena","Austria"),
+        new("AMS","Schiphol","Amsterdam","Olanda"), new("MAD","Adolfo Suarez","Madrid","Spania"),
+        new("FCO","Fiumicino","Roma","Italia"), new("MUC","Munich Airport","Munchen","Germania"),
+        new("BRU","Brussels Airport","Bruxelles","Belgia"), new("WAW","Chopin Airport","Varsovia","Polonia"),
+        new("PRG","Vaclav Havel","Praga","Cehia"), new("ATH","El. Venizelos","Atena","Grecia"),
+        new("DUB","Dublin Airport","Dublin","Irlanda"), new("ZRH","Zurich Airport","Zurich","Elvetia"),
+        new("LIS","Humberto Delgado","Lisabona","Portugalia"), new("CPH","Kastrup","Copenhaga","Danemarca"),
+    };
+
+    IEnumerable<Flight> Displayed { get {
+        var q = FlightRepo.GetAll().AsEnumerable();
+        if (!string.IsNullOrEmpty(filterText)) q = q.Where(f => f.FlightNumber.Contains(filterText, StringComparison.OrdinalIgnoreCase) || f.Origin.Code.Contains(filterText, StringComparison.OrdinalIgnoreCase) || f.Destination.Code.Contains(filterText, StringComparison.OrdinalIgnoreCase) || f.Origin.City.Contains(filterText, StringComparison.OrdinalIgnoreCase) || f.Destination.City.Contains(filterText, StringComparison.OrdinalIgnoreCase));
+        if (!string.IsNullOrEmpty(filterClass)) q = q.Where(f => f.Class.ToString() == filterClass);
+        return sortKey switch { "price" => q.OrderBy(f => f.BasePrice), "pdesc" => q.OrderByDescending(f => f.BasePrice), "route" => q.OrderBy(f => f.Origin.Code), _ => q.OrderBy(f => f.DepartureTime) };
+    }}
+
+    void ToggleForm() { if (showForm) ResetForm(); else showForm = true; }
+
+    void SaveFlight()
+    {
+        errorMsg = "";
+        if (string.IsNullOrWhiteSpace(fNum))    { errorMsg = "Numarul zborului e obligatoriu."; return; }
+        if (string.IsNullOrWhiteSpace(fOrigin)) { errorMsg = "Selectati originea."; return; }
+        if (string.IsNullOrWhiteSpace(fDest))   { errorMsg = "Selectati destinatia."; return; }
+        if (fOrigin == fDest) { errorMsg = "Originea si destinatia nu pot fi identice."; return; }
+        if (fArrival <= fDeparture) { errorMsg = "Sosirea trebuie dupa plecare."; return; }
+        if (fPrice <= 0) { errorMsg = "Pretul trebuie sa fie pozitiv."; return; }
+        if (fSeats <= 0) { errorMsg = "Numarul de locuri trebuie sa fie pozitiv."; return; }
+
+        var numUp = fNum.Trim().ToUpper();
+        if (FlightRepo.GetAll().Any(f => f.FlightNumber.Equals(numUp, StringComparison.OrdinalIgnoreCase)))
+        { errorMsg = $"Exista deja un zbor cu numarul {numUp}."; return; }
+
+        var orig = Airports.First(a => a.Code == fOrigin);
+        var dest = Airports.First(a => a.Code == fDest);
+        var cls = fClass switch { "Business" => SeatClass.Business, "FirstClass" => SeatClass.FirstClass, _ => SeatClass.Economy };
+
+        var flight = new FlightBuilder()
+            .WithFlightNumber(numUp)
+            .WithOrigin(new Airport(orig.Code, orig.Name, orig.City, orig.Country))
+            .WithDestination(new Airport(dest.Code, dest.Name, dest.City, dest.Country))
+            .WithDeparture(fDeparture).WithArrival(fArrival)
+            .WithClass(cls).WithBasePrice(fPrice).WithSeats(fSeats)
+            .Build();
+
+        FlightRepo.Add(flight); // se salveaza automat in JSON
+        successMsg = $"Zborul {numUp} ({orig.City} - {dest.City}, {fPrice:C0}/bilet, {fSeats} locuri) adaugat si salvat!";
+        ResetForm();
+    }
+
+    void CloneFlight(Flight fl)
+    {
+        cloneSource = fl.FlightNumber; showForm = true; errorMsg = "";
+        fNum = fl.FlightNumber + "-B"; fOrigin = fl.Origin.Code; fDest = fl.Destination.Code;
+        fDeparture = fl.DepartureTime.AddDays(1); fArrival = fl.ArrivalTime.AddDays(1);
+        fClass = fl.Class.ToString(); fPrice = fl.BasePrice; fSeats = fl.TotalSeats;
+    }
+
+    void DeleteFlight(string num) { confirmId = ""; successMsg = $"Zborul {num} eliminat."; }
+
+    void ResetForm() { showForm = false; cloneSource = null; errorMsg = ""; fNum = ""; fOrigin = ""; fDest = ""; fClass = "Economy"; fDeparture = DateTime.Today.AddDays(1).AddHours(10); fArrival = DateTime.Today.AddDays(1).AddHours(12); fPrice = 89; fSeats = 150; }
+
+    int    OP(Flight f) => f.TotalSeats > 0 ? (f.TotalSeats - f.AvailableSeats) * 100 / f.TotalSeats : 0;
+    string OC(Flight f) => OP(f) switch { > 80 => "bg-danger", > 50 => "bg-warning", _ => "bg-success" };
+    string CB(SeatClass c) => c switch { SeatClass.Business => "bg-purple text-white", SeatClass.FirstClass => "bg-danger", _ => "bg-primary" };
+}

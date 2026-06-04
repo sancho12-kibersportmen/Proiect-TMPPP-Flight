@@ -1,0 +1,226 @@
+@page "/reservations"
+@rendermode InteractiveServer
+@inject IReservationRepository ReservationRepo
+@inject BookingService BookingSvc
+@inject BookingCommandInvoker CmdInvoker
+@inject FlightBooking.Behavioral.Observer.FlightMonitor Monitor
+@inject NotificationFactory Notifier
+@inject IFlightRepository FlightRepo
+@inject IPaymentProcessor DefaultProcessor
+
+<div class="p-4">
+    <div class="d-flex justify-content-between align-items-center mb-1">
+        <h4 class="fw-bold mb-0">Rezervari</h4>
+        <button class="btn btn-primary" @onclick="@(() => showAddForm = !showAddForm)">
+            <i class="bi bi-plus-lg me-1"></i>Rezervare noua
+        </button>
+    </div>
+    <p class="text-muted mb-4">Gestioneaza toate rezervarile. Datele se salveaza permanent.</p>
+
+    @if (!string.IsNullOrEmpty(successMsg))
+    {
+        <div class="alert alert-success border-0 shadow-sm alert-dismissible">
+            <i class="bi bi-check-circle me-2"></i>@successMsg
+            <button class="btn-close" @onclick="@(() => successMsg = string.Empty)"></button>
+        </div>
+    }
+
+    <div class="card shadow-sm border-0 mb-3">
+        <div class="card-body py-2 d-flex align-items-center gap-3">
+            <span class="text-muted small fw-semibold"><i class="bi bi-clock-history me-1"></i>Command Pattern:</span>
+            <button class="btn btn-sm btn-outline-warning" @onclick="DoUndo" disabled="@(CmdInvoker.UndoCount == 0)">
+                <i class="bi bi-arrow-counterclockwise me-1"></i>Undo @if (CmdInvoker.UndoCount > 0) { <span class="badge bg-warning text-dark ms-1">@CmdInvoker.UndoCount</span> }
+            </button>
+            <button class="btn btn-sm btn-outline-info" @onclick="DoRedo" disabled="@(CmdInvoker.RedoCount == 0)">
+                <i class="bi bi-arrow-clockwise me-1"></i>Redo @if (CmdInvoker.RedoCount > 0) { <span class="badge bg-info text-dark ms-1">@CmdInvoker.RedoCount</span> }
+            </button>
+            @if (!string.IsNullOrEmpty(cmdMsg)) { <small class="text-success"><i class="bi bi-check me-1"></i>@cmdMsg</small> }
+            <div class="ms-auto d-flex gap-2">
+                @foreach (var (lbl, val) in new[] { ("Toate",""), ("Active","Paid"), ("Anulate","Cancelled"), ("Pending","Created") })
+                { <button class="btn btn-sm @(statusFilter == val ? "btn-primary" : "btn-outline-secondary")" @onclick="@(() => statusFilter = val)">@lbl</button> }
+            </div>
+        </div>
+    </div>
+
+    @if (showAddForm)
+    {
+        <div class="card shadow-sm border-0 mb-4">
+            <div class="card-header bg-white border-0 fw-semibold pt-3 border-bottom">
+                <i class="bi bi-ticket-perforated me-2 text-primary"></i>Rezervare manuala
+            </div>
+            <div class="card-body">
+                <div class="row g-3">
+                    <div class="col-md-4">
+                        <label class="form-label fw-semibold small">Zbor *</label>
+                        <select @bind="aFlight" class="form-select">
+                            <option value="">selecteaza</option>
+                            @foreach (var f in FlightRepo.GetAll().Where(f => f.HasAvailableSeats() && f.DepartureTime > DateTime.UtcNow))
+                            { <option value="@f.FlightNumber">@f.FlightNumber - @f.Origin.Code-@f.Destination.Code (@f.BasePrice:C0 EUR)</option> }
+                        </select>
+                    </div>
+                    <div class="col-md-2"><label class="form-label fw-semibold small">Prenume *</label><input @bind="aFirst" class="form-control" placeholder="Ion" /></div>
+                    <div class="col-md-2"><label class="form-label fw-semibold small">Nume *</label><input @bind="aLast" class="form-control" placeholder="Popescu" /></div>
+                    <div class="col-md-2"><label class="form-label fw-semibold small">Email *</label><input @bind="aEmail" type="email" class="form-control" placeholder="ion@test.md" /></div>
+                    <div class="col-md-2"><label class="form-label fw-semibold small">Pasaport *</label><input @bind="aPassport" class="form-control" placeholder="MD123456" /></div>
+                    <div class="col-12">
+                        <label class="form-label fw-semibold small">Servicii extra (Decorator)</label>
+                        <div class="d-flex gap-4">
+                            <div class="form-check"><input class="form-check-input" type="checkbox" @bind="aBaggage" /><label class="form-check-label small">Bagaj +35 EUR</label></div>
+                            <div class="form-check"><input class="form-check-input" type="checkbox" @bind="aInsurance" /><label class="form-check-label small">Asigurare +18 EUR</label></div>
+                            <div class="form-check"><input class="form-check-input" type="checkbox" @bind="aPriority" /><label class="form-check-label small">Priority +12 EUR</label></div>
+                            <div class="form-check"><input class="form-check-input" type="checkbox" @bind="aMeal" /><label class="form-check-label small">Masa +15 EUR</label></div>
+                        </div>
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label fw-semibold small">Procesor plata (Adapter)</label>
+                        <select @bind="aPayment" class="form-select">
+                            <option value="stripe">Stripe (card international)</option>
+                            <option value="paypal">PayPal</option>
+                            <option value="maib">MAIB (card moldovenesc)</option>
+                        </select>
+                    </div>
+                    <div class="col-md-8 d-flex align-items-end gap-2">
+                        <button class="btn btn-primary" @onclick="AddReservation" disabled="@isProcessing">
+                            @if (isProcessing) { <span class="spinner-border spinner-border-sm me-1"></span> }
+                            <i class="bi bi-floppy me-1"></i>Creeaza si salveaza
+                        </button>
+                        <button class="btn btn-outline-secondary" @onclick="ResetAddForm">Anuleaza</button>
+                        <span class="text-muted small align-self-center">Total: <strong class="text-primary">@EstTotal</strong></span>
+                    </div>
+                </div>
+                @if (!string.IsNullOrEmpty(addError)) { <div class="alert alert-danger mt-3 py-2 mb-0">@addError</div> }
+            </div>
+        </div>
+    }
+
+    <div class="card shadow-sm border-0">
+        <div class="card-body p-0">
+            <table class="table table-hover align-middle mb-0">
+                <thead class="table-light">
+                    <tr>
+                        <th class="ps-3">ID</th><th>Pasager</th><th>Zbor</th>
+                        <th>Data</th><th>Loc</th><th>Total</th><th>Status</th><th class="text-end pe-3">Actiuni</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var r in DisplayRes)
+                    {
+                        var t = r.Tickets.FirstOrDefault();
+                        <tr>
+                            <td class="ps-3"><small class="fw-semibold font-monospace">@r.ReservationId</small></td>
+                            <td><div class="fw-semibold">@r.Passenger.FullName</div><small class="text-muted">@r.Passenger.Email</small></td>
+                            <td>@if (t != null) { <div class="fw-semibold">@t.Flight.FlightNumber</div><small class="text-muted">@t.Flight.Origin.Code-@t.Flight.Destination.Code</small> }</td>
+                            <td>@if (t != null) { <div>@t.Flight.DepartureTime.ToString("dd MMM yyyy")</div><small class="text-muted">@t.Flight.DepartureTime.ToString("HH:mm")</small> }</td>
+                            <td>@if (t != null) { <span class="badge bg-secondary">@t.SeatNumber</span> }</td>
+                            <td class="fw-semibold text-primary">@r.TotalPrice.ToString("C0")</td>
+                            <td><span class="badge @SB(r.Status)">@r.Status</span></td>
+                            <td class="text-end pe-3">
+                                @if (r.Status != ReservationStatus.Cancelled)
+                                { <button class="btn btn-sm btn-outline-danger" @onclick="@(() => confirmCancelId = r.ReservationId)"><i class="bi bi-x-circle"></i></button> }
+                            </td>
+                        </tr>
+                        @if (confirmCancelId == r.ReservationId)
+                        {
+                            <tr class="table-warning">
+                                <td colspan="8" class="ps-3 py-2">
+                                    Anulezi rezervarea <strong>@r.ReservationId</strong> a lui <strong>@r.Passenger.FullName</strong>?
+                                    <button class="btn btn-danger btn-sm ms-3 me-2" @onclick="@(() => CancelRes(r.ReservationId, r.TotalPrice))">Da, anuleaza</button>
+                                    <button class="btn btn-outline-secondary btn-sm" @onclick="@(() => confirmCancelId = string.Empty)">Nu</button>
+                                </td>
+                            </tr>
+                        }
+                    }
+                </tbody>
+            </table>
+            @if (!DisplayRes.Any())
+            {
+                <div class="text-center text-muted py-5"><i class="bi bi-inbox fs-2"></i><p class="mt-2">Nicio rezervare. Apasa <strong>+ Rezervare noua</strong>.</p></div>
+            }
+        </div>
+        <div class="card-footer bg-white text-muted small border-0">
+            @DisplayRes.Count() rezervari | Venituri: <strong class="text-primary">@DisplayRes.Where(r => r.Status == ReservationStatus.Paid).Sum(r => r.TotalPrice).ToString("C0")</strong>
+        </div>
+    </div>
+</div>
+
+@code {
+    bool showAddForm = false; bool isProcessing = false;
+    string successMsg = ""; string cmdMsg = ""; string confirmCancelId = "";
+    string statusFilter = "Paid"; string addError = "";
+    string aFlight = ""; string aFirst = ""; string aLast = ""; string aEmail = ""; string aPassport = "";
+    bool aBaggage; bool aInsurance; bool aPriority; bool aMeal; string aPayment = "stripe";
+
+    string EstTotal { get {
+        var f = FlightRepo.GetAll().FirstOrDefault(x => x.FlightNumber == aFlight);
+        if (f == null) return "-";
+        var t = f.BasePrice + (aBaggage?35:0) + (aInsurance?18:0) + (aPriority?12:0) + (aMeal?15:0);
+        return t.ToString("C0");
+    }}
+
+    IEnumerable<Reservation> DisplayRes { get {
+        var q = ReservationRepo.GetAll().AsEnumerable();
+        if (!string.IsNullOrEmpty(statusFilter))
+        {
+            var s = statusFilter switch { "Paid" => ReservationStatus.Paid, "Cancelled" => ReservationStatus.Cancelled, _ => ReservationStatus.Created };
+            q = q.Where(r => r.Status == s);
+        }
+        return q.OrderByDescending(r => r.CreatedAt);
+    }}
+
+    async Task AddReservation()
+    {
+        addError = "";
+        if (string.IsNullOrWhiteSpace(aFlight))  { addError = "Selectati un zbor."; return; }
+        if (string.IsNullOrWhiteSpace(aFirst) || string.IsNullOrWhiteSpace(aLast)) { addError = "Numele si prenumele sunt obligatorii."; return; }
+        if (string.IsNullOrWhiteSpace(aEmail) || !aEmail.Contains('@')) { addError = "Email invalid."; return; }
+        if (string.IsNullOrWhiteSpace(aPassport)) { addError = "Pasaportul este obligatoriu."; return; }
+
+        isProcessing = true;
+        await Task.Delay(400);
+        try
+        {
+            var flight = FlightRepo.GetAll().First(f => f.FlightNumber == aFlight);
+            var pass = new Passenger(aFirst, aLast, aEmail, aPassport);
+            var cmd = new CreateReservationCommand(BookingSvc, pass, flight, SeatGenerator.Generate(flight.TotalSeats));
+            CmdInvoker.Execute(cmd);
+            if (cmd.CreatedReservation == null) throw new Exception("Eroare la creare rezervare.");
+            var res = cmd.CreatedReservation;
+
+            IFlightService svc = new BasicFlightService(res.Tickets.First());
+            if (aBaggage)   svc = new BaggageDecorator(svc);
+            if (aInsurance) svc = new TravelInsuranceDecorator(svc);
+            if (aPriority)  svc = new PriorityBoardingDecorator(svc);
+            if (aMeal)      svc = new MealDecorator(svc);
+
+            IPaymentProcessor proc = aPayment switch { "paypal" => new PayPalAdapter(new PayPalGateway()), "maib" => new MaibAdapter(new MaibBankGateway()), _ => new StripeAdapter(new StripeGateway()) };
+            new PaymentService(proc).PayForReservation(res, aEmail);
+            BookingSvc.ConfirmReservation(res.ReservationId);
+            Notifier.NotifyReservationConfirmed(BookingSvc.GetReservation(res.ReservationId)!);
+            Monitor.NotifyObservers(new FlightEvent(FlightEventType.SeatsUpdated, flight, $"Rezervare #{res.ReservationId} de {pass.FullName}"));
+
+            successMsg = $"Rezervarea #{res.ReservationId} creata si salvata. Total: {svc.Price:C0} via {proc.ProcessorName}";
+            statusFilter = "Paid";
+            ResetAddForm();
+        }
+        catch (Exception ex) { addError = ex.Message; }
+        finally { isProcessing = false; }
+    }
+
+    void CancelRes(string id, decimal total)
+    {
+        var res = BookingSvc.GetReservation(id);
+        if (res == null) return;
+        BookingSvc.CancelReservation(id);
+        res = BookingSvc.GetReservation(id)!;
+        Notifier.NotifyReservationCancelled(res);
+        if (res.Tickets.Any()) Monitor.NotifyObservers(new FlightEvent(FlightEventType.Cancelled, res.Tickets.First().Flight, $"Rezervare #{id} anulata."));
+        confirmCancelId = "";
+        statusFilter = "Paid";
+        successMsg = $"Rezervarea #{id} anulata. Rambursare {total:C0} initiata.";
+    }
+
+    void DoUndo() { if (CmdInvoker.Undo()) cmdMsg = "Undo efectuat."; }
+    void DoRedo() { if (CmdInvoker.Redo()) cmdMsg = "Redo efectuat."; }
+    void ResetAddForm() { showAddForm = false; aFlight = ""; aFirst = ""; aLast = ""; aEmail = ""; aPassport = ""; aBaggage = aInsurance = aPriority = aMeal = false; aPayment = "stripe"; addError = ""; }
+    string SB(ReservationStatus s) => s switch { ReservationStatus.Paid => "bg-success", ReservationStatus.Cancelled => "bg-danger", _ => "bg-warning text-dark" };
+}

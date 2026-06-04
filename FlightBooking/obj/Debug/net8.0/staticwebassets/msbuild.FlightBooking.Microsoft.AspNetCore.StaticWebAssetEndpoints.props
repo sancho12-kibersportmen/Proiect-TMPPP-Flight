@@ -1,0 +1,16 @@
+﻿<Project>
+  <ItemGroup>
+    <StaticWebAssetEndpoint Include="_content/FlightBooking/css/app.css">
+      <AssetFile>$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory)..\staticwebassets\css\app.css'))</AssetFile>
+      <Selectors><![CDATA[[]]]></Selectors>
+      <EndpointProperties><![CDATA[[{"Name":"integrity","Value":"sha256-qm/t9h6vm1/0zPhHAmHKL\u002BTLlhNDMAKVOfLgY6lfD6Q="}]]]></EndpointProperties>
+      <ResponseHeaders><![CDATA[[{"Name":"Accept-Ranges","Value":"bytes"},{"Name":"Cache-Control","Value":"no-cache"},{"Name":"Content-Length","Value":"518"},{"Name":"Content-Type","Value":"text/css"},{"Name":"ETag","Value":"\u0022qm/t9h6vm1/0zPhHAmHKL\u002BTLlhNDMAKVOfLgY6lfD6Q=\u0022"},{"Name":"Last-Modified","Value":"Thu, 28 May 2026 15:16:34 GMT"}]]]></ResponseHeaders>
+    </StaticWebAssetEndpoint>
+    <StaticWebAssetEndpoint Include="_content/FlightBooking/css/app.eudxsc0yld.css">
+      <AssetFile>$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory)..\staticwebassets\css\app.css'))</AssetFile>
+      <Selectors><![CDATA[[]]]></Selectors>
+      <EndpointProperties><![CDATA[[{"Name":"fingerprint","Value":"eudxsc0yld"},{"Name":"integrity","Value":"sha256-qm/t9h6vm1/0zPhHAmHKL\u002BTLlhNDMAKVOfLgY6lfD6Q="},{"Name":"label","Value":"_content/FlightBooking/css/app.css"}]]]></EndpointProperties>
+      <ResponseHeaders><![CDATA[[{"Name":"Accept-Ranges","Value":"bytes"},{"Name":"Cache-Control","Value":"max-age=31536000, immutable"},{"Name":"Content-Length","Value":"518"},{"Name":"Content-Type","Value":"text/css"},{"Name":"ETag","Value":"\u0022qm/t9h6vm1/0zPhHAmHKL\u002BTLlhNDMAKVOfLgY6lfD6Q=\u0022"},{"Name":"Last-Modified","Value":"Thu, 28 May 2026 15:16:34 GMT"}]]]></ResponseHeaders>
+    </StaticWebAssetEndpoint>
+  </ItemGroup>
+</Project>

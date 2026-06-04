@@ -1,0 +1,16 @@
+namespace FlightBooking.Interfaces
+{
+    public interface IFlightState
+    {
+        string StateName { get; }
+        void CheckIn(IFlightContext ctx); void Board(IFlightContext ctx);
+        void Depart(IFlightContext ctx);  void Land(IFlightContext ctx);
+        void Cancel(IFlightContext ctx);  void Delay(IFlightContext ctx, int minutes);
+    }
+    public interface IFlightContext
+    {
+        string FlightNumber { get; } int DelayMinutes { get; }
+        void TransitionTo(IFlightState newState); void AddDelay(int minutes);
+        string CurrentState { get; }
+    }
+}

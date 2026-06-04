@@ -1,0 +1,161 @@
+@page "/"
+@rendermode InteractiveServer
+@inject IFlightRepository FlightRepo
+@inject IReservationRepository ReservationRepo
+
+<div class="p-4">
+    <h4 class="fw-bold mb-1">Dashboard</h4>
+    <p class="text-muted mb-4">Bine ai venit. Datele sunt salvate permanent in fisiere JSON.</p>
+
+    <div class="row g-3 mb-4">
+        <div class="col-md-3">
+            <div class="card shadow-sm border-0">
+                <div class="card-body d-flex align-items-center gap-3">
+                    <div class="rounded-circle d-flex align-items-center justify-content-center" style="width:48px;height:48px;background:#e8f0fe">
+                        <i class="bi bi-airplane-fill text-primary fs-5"></i>
+                    </div>
+                    <div><div class="fw-bold fs-4">@totalFlights</div><div class="text-muted small">Zboruri active</div></div>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-3">
+            <div class="card shadow-sm border-0">
+                <div class="card-body d-flex align-items-center gap-3">
+                    <div class="rounded-circle d-flex align-items-center justify-content-center" style="width:48px;height:48px;background:#e6f9f0">
+                        <i class="bi bi-ticket-perforated-fill text-success fs-5"></i>
+                    </div>
+                    <div><div class="fw-bold fs-4">@totalReservations</div><div class="text-muted small">Rezervari active</div></div>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-3">
+            <div class="card shadow-sm border-0">
+                <div class="card-body d-flex align-items-center gap-3">
+                    <div class="rounded-circle d-flex align-items-center justify-content-center" style="width:48px;height:48px;background:#fff3cd">
+                        <i class="bi bi-currency-euro text-warning fs-5"></i>
+                    </div>
+                    <div><div class="fw-bold fs-4">@revenue.ToString("C0")</div><div class="text-muted small">Venituri totale</div></div>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-3">
+            <div class="card shadow-sm border-0">
+                <div class="card-body d-flex align-items-center gap-3">
+                    <div class="rounded-circle d-flex align-items-center justify-content-center" style="width:48px;height:48px;background:#fce4ec">
+                        <i class="bi bi-x-circle-fill text-danger fs-5"></i>
+                    </div>
+                    <div><div class="fw-bold fs-4">@cancelledRes</div><div class="text-muted small">Rezervari anulate</div></div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="row g-3">
+        <div class="col-md-6">
+            <div class="card shadow-sm border-0">
+                <div class="card-header bg-white border-0 fw-semibold pt-3">
+                    <i class="bi bi-airplane me-2 text-primary"></i>Zboruri recente
+                    <a href="/flights" class="btn btn-sm btn-outline-primary float-end">+ Adauga</a>
+                </div>
+                <div class="card-body p-0">
+                    <table class="table table-hover mb-0">
+                        <thead class="table-light"><tr><th class="ps-3">Zbor</th><th>Ruta</th><th>Clasa</th><th>Pret</th><th>Locuri</th></tr></thead>
+                        <tbody>
+                            @foreach (var f in recentFlights)
+                            {
+                                <tr>
+                                    <td class="ps-3 fw-semibold">@f.FlightNumber</td>
+                                    <td>@f.Origin.Code→@f.Destination.Code</td>
+                                    <td><span class="badge @CB(f.Class)">@f.Class</span></td>
+                                    <td class="text-primary fw-semibold">@f.BasePrice.ToString("C0")</td>
+                                    <td><span class="@(f.AvailableSeats < 10 ? "text-danger" : "text-success") fw-semibold">@f.AvailableSeats</span>/@f.TotalSeats</td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-6">
+            <div class="card shadow-sm border-0">
+                <div class="card-header bg-white border-0 fw-semibold pt-3">
+                    <i class="bi bi-ticket-perforated me-2 text-success"></i>Rezervari recente
+                    <a href="/reservations" class="btn btn-sm btn-outline-success float-end">Vezi toate</a>
+                </div>
+                <div class="card-body p-0">
+                    @if (!recentReservations.Any())
+                    {
+                        <div class="text-center text-muted py-4"><i class="bi bi-inbox fs-2"></i><p class="mt-2 mb-0">Nicio rezervare inca</p></div>
+                    }
+                    else
+                    {
+                        <table class="table table-hover mb-0">
+                            <thead class="table-light"><tr><th class="ps-3">ID</th><th>Pasager</th><th>Total</th><th>Status</th></tr></thead>
+                            <tbody>
+                                @foreach (var r in recentReservations)
+                                {
+                                    <tr>
+                                        <td class="ps-3"><small class="fw-semibold">@r.ReservationId</small></td>
+                                        <td><small>@r.Passenger.FullName</small></td>
+                                        <td><small class="text-primary fw-semibold">@r.TotalPrice.ToString("C0")</small></td>
+                                        <td><span class="badge @SB(r.Status)" style="font-size:.7rem">@r.Status</span></td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    }
+                </div>
+            </div>
+        </div>
+
+        <div class="col-12">
+            <div class="card shadow-sm border-0">
+                <div class="card-header bg-white border-0 fw-semibold pt-3">
+                    <i class="bi bi-database-check me-2 text-info"></i>Persistenta date (JSON)
+                </div>
+                <div class="card-body">
+                    <div class="row g-3">
+                        <div class="col-md-6">
+                            <div class="p-3 rounded" style="background:#f0f9ff;border:1px solid #bee3f8">
+                                <div class="fw-semibold mb-1"><i class="bi bi-file-earmark-code me-2 text-info"></i>flights.json</div>
+                                <small class="text-muted">Toate zborurile adaugate de admin — salvate permanent. La restart, zborurile raman.</small>
+                                <div class="mt-2 fw-bold text-info">@totalFlightsAll zboruri salvate</div>
+                            </div>
+                        </div>
+                        <div class="col-md-6">
+                            <div class="p-3 rounded" style="background:#f0fff4;border:1px solid #9ae6b4">
+                                <div class="fw-semibold mb-1"><i class="bi bi-file-earmark-code me-2 text-success"></i>reservations.json</div>
+                                <small class="text-muted">Toate rezervarile — salvate permanent. La restart, rezervarile si pasagerii raman.</small>
+                                <div class="mt-2 fw-bold text-success">@totalResAll rezervari salvate</div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+@code {
+    int totalFlights, totalReservations, cancelledRes, totalFlightsAll, totalResAll;
+    decimal revenue;
+    List<Flight> recentFlights = new();
+    List<Reservation> recentReservations = new();
+
+    protected override void OnInitialized()
+    {
+        var allF = FlightRepo.GetAll().ToList();
+        var allR = ReservationRepo.GetAll().ToList();
+        totalFlightsAll   = allF.Count;
+        totalResAll       = allR.Count;
+        totalFlights      = allF.Count(f => f.HasAvailableSeats() && f.DepartureTime > DateTime.UtcNow);
+        totalReservations = allR.Count(r => r.Status != ReservationStatus.Cancelled);
+        cancelledRes      = allR.Count(r => r.Status == ReservationStatus.Cancelled);
+        revenue           = allR.Where(r => r.Status == ReservationStatus.Paid).Sum(r => r.TotalPrice);
+        recentFlights     = allF.OrderByDescending(f => f.DepartureTime).Take(5).ToList();
+        recentReservations= allR.Where(r => r.Status != ReservationStatus.Cancelled).OrderByDescending(r => r.CreatedAt).Take(5).ToList();
+    }
+
+    string CB(SeatClass c) => c switch { SeatClass.Business => "bg-purple text-white", SeatClass.FirstClass => "bg-danger", _ => "bg-primary" };
+    string SB(ReservationStatus s) => s switch { ReservationStatus.Paid => "bg-success", ReservationStatus.Cancelled => "bg-danger", _ => "bg-warning text-dark" };
+}
